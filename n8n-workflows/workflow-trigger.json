@@ -1,0 +1,136 @@
+{
+  "name": "Content Workflow - Trigger",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "trigger",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-trigger",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 300],
+      "webhookId": "trigger"
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.item.json;\n\n// Step 1: Data Collection\nconst collectedData = {\n  keywords: input.data?.keywords || [],\n  trends: input.data?.trends || [],\n  brief: input.data?.brief || '',\n  contentType: input.data?.contentType || 'article',\n  distribution: input.data?.distribution || null,\n  timestamp: new Date().toISOString(),\n  workflowId: `wf_${Date.now()}`\n};\n\nreturn { json: collectedData };"
+      },
+      "id": "data-collection",
+      "name": "Data Collection",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [450, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.item.json;\n\n// Step 2: AI Content Generation (Mock)\nconst generatedContent = {\n  id: Date.now().toString(),\n  type: data.contentType,\n  title: `Generated ${data.contentType} - ${new Date().toLocaleDateString()}`,\n  content: `This is a sample ${data.contentType} generated based on:\\n\\nKeywords: ${data.keywords.join(', ')}\\n\\nTrends: ${data.trends.join(', ')}\\n\\nBrief: ${data.brief}\\n\\n[This would be replaced with actual AI-generated content from OpenAI, Anthropic, etc.]`,\n  keywords: data.keywords.join(', '),\n  status: 'pending-review',\n  createdAt: new Date().toISOString(),\n  workflowId: data.workflowId,\n  distribution: data.distribution\n};\n\nreturn { json: generatedContent };"
+      },
+      "id": "ai-generation",
+      "name": "AI Content Generation",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [650, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const content = $input.item.json;\n\n// Step 3: Quality Check (Automatic) - Always passes for now\nconst qualityCheck = {\n  ...content,\n  qualityCheck: {\n    seoScore: Math.floor(Math.random() * 20) + 80,\n    grammarScore: Math.floor(Math.random() * 10) + 90,\n    plagiarismScore: Math.floor(Math.random() * 5) + 95,\n    passed: true,\n    checkedAt: new Date().toISOString(),\n    mode: 'automatic'\n  },\n  status: 'quality-checked'\n};\n\nreturn { json: qualityCheck };"
+      },
+      "id": "quality-check",
+      "name": "Quality Check",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [850, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const content = $input.item.json;\n\n// Step 4: Content Standardization\nconst standardized = {\n  ...content,\n  formats: {\n    website: content.distribution?.website?.enabled ? {\n      title: content.title,\n      body: content.content,\n      metaDescription: content.content.substring(0, 160),\n      tags: content.keywords,\n      category: content.distribution.website.category || 'Blog'\n    } : null,\n    socialMedia: {\n      facebook: content.distribution?.socialMedia?.facebook?.enabled ? {\n        post: content.content.substring(0, 5000),\n        hashtags: content.keywords.split(',').map(k => `#${k.trim().replace(/\\s+/g, '')}`).join(' ')\n      } : null,\n      instagram: content.distribution?.socialMedia?.instagram?.enabled ? {\n        caption: content.content.substring(0, 2200),\n        hashtags: content.keywords.split(',').map(k => `#${k.trim().replace(/\\s+/g, '')}`).join(' ')\n      } : null,\n      twitter: content.distribution?.socialMedia?.twitter?.enabled ? {\n        tweet: content.content.substring(0, 280),\n        hashtags: content.keywords.split(',').slice(0, 3).map(k => `#${k.trim().replace(/\\s+/g, '')}`).join(' ')\n      } : null,\n      linkedin: content.distribution?.socialMedia?.linkedin?.enabled ? {\n        post: content.content.substring(0, 3000),\n        hashtags: content.keywords.split(',').map(k => `#${k.trim().replace(/\\s+/g, '')}`).join(' ')\n      } : null\n    }\n  },\n  status: 'pending-review'\n};\n\nreturn { json: standardized };"
+      },
+      "id": "standardization",
+      "name": "Content Standardization",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [1050, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}"
+      },
+      "id": "respond-webhook",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1250, 300]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Data Collection",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Data Collection": {
+      "main": [
+        [
+          {
+            "node": "AI Content Generation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Content Generation": {
+      "main": [
+        [
+          {
+            "node": "Quality Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Quality Check": {
+      "main": [
+        [
+          {
+            "node": "Content Standardization",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Content Standardization": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [],
+  "triggerCount": 1,
+  "updatedAt": "2024-01-01T00:00:00.000Z",
+  "versionId": "1"
+}

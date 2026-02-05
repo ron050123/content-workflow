@@ -1,0 +1,73 @@
+{
+  "name": "Content Workflow - Performance",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "performance",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-performance",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 300],
+      "webhookId": "performance"
+    },
+    {
+      "parameters": {
+        "jsCode": "// In production, aggregate from database\n// For testing, return mock metrics\nconst performance = {\n  website: {\n    traffic: 12500,\n    trafficChange: 12.5,\n    seoScore: 85,\n    seoChange: 5,\n    pageViews: 15234,\n    uniqueVisitors: 8934\n  },\n  socialMedia: {\n    facebook: {\n      likes: 1250,\n      shares: 320,\n      comments: 89,\n      reach: 8500,\n      engagementRate: 19.5\n    },\n    instagram: {\n      likes: 2100,\n      shares: 450,\n      comments: 156,\n      reach: 12000,\n      engagementRate: 22.5\n    },\n    twitter: {\n      likes: 890,\n      shares: 234,\n      comments: 67,\n      reach: 5600,\n      engagementRate: 21.2\n    },\n    linkedin: {\n      likes: 450,\n      shares: 120,\n      comments: 34,\n      reach: 3200,\n      engagementRate: 18.9\n    }\n  },\n  lastUpdated: new Date().toISOString(),\n  period: 'last_30_days'\n};\n\nreturn { json: performance };"
+      },
+      "id": "get-performance",
+      "name": "Get Performance",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [450, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}"
+      },
+      "id": "respond-webhook",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [650, 300]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Get Performance",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Performance": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [],
+  "triggerCount": 1,
+  "updatedAt": "2024-01-01T00:00:00.000Z",
+  "versionId": "1"
+}

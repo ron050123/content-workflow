@@ -1,0 +1,73 @@
+{
+  "name": "Content Workflow - Status",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "status/:id",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-status",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 300],
+      "webhookId": "status"
+    },
+    {
+      "parameters": {
+        "jsCode": "const workflowId = $input.item.json.params?.id || 'unknown';\n\n// In production, fetch from database\n// For testing, return mock status\nconst status = {\n  workflowId,\n  status: 'completed',\n  currentStep: 'distribution',\n  progress: 100,\n  startedAt: new Date(Date.now() - 3600000).toISOString(),\n  completedAt: new Date().toISOString(),\n  steps: {\n    trigger: 'completed',\n    dataCollection: 'completed',\n    aiGeneration: 'completed',\n    qualityCheck: 'completed',\n    standardization: 'completed',\n    distribution: 'completed',\n    performanceTracking: 'completed'\n  }\n};\n\nreturn { json: status };"
+      },
+      "id": "get-status",
+      "name": "Get Status",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [450, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}"
+      },
+      "id": "respond-webhook",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [650, 300]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Get Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Status": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [],
+  "triggerCount": 1,
+  "updatedAt": "2024-01-01T00:00:00.000Z",
+  "versionId": "1"
+}

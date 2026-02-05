@@ -1,0 +1,196 @@
+{
+  "name": "Content Workflow - Approve",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "approve",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-approve",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 300],
+      "webhookId": "approve"
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.item.json;\n\n// Get content data from approval request\nconst content = input.content || {};\nconst contentId = input.contentId;\n\n// Mark as approved and ensure we have full content structure\nconst approvedContent = {\n  ...content,\n  contentId: contentId,\n  status: 'approved',\n  approvedAt: new Date().toISOString(),\n  approvedBy: input.userId || 'system'\n};\n\n// Debug: Log what we have\nconsole.log('Content formats:', approvedContent.formats);\nconsole.log('Content distribution:', approvedContent.distribution);\n\nreturn { json: approvedContent };"
+      },
+      "id": "process-approval",
+      "name": "Process Approval",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [450, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const content = $input.item.json;\n\n// Check if WordPress posting is enabled\nif (!content.formats?.website || !content.distribution?.website?.enabled) {\n  console.log('WordPress not enabled or formats missing');\n  console.log('formats.website:', content.formats?.website);\n  console.log('distribution.website.enabled:', content.distribution?.website?.enabled);\n  return { json: { ...content, websitePost: null, skipWordPress: true, debug: 'WordPress disabled or formats missing' } };\n}\n\nconst website = content.distribution.website;\nconst format = content.formats.website;\n\n// Parse category ID - handle both number and name\nlet categoryId = parseInt(format.category);\nif (isNaN(categoryId)) {\n  // If category is a name (like "News"), try to look it up\n  // For now, default to 1 (Uncategorized)\n  // In production, you'd query WordPress API: /wp-json/wp/v2/categories?search=News\n  console.log('Category is not a number, defaulting to Uncategorized. Category:', format.category);\n  categoryId = 1; // Default to Uncategorized\n}\n\n// Prepare tags array\nconst tags = Array.isArray(format.tags) \n  ? format.tags \n  : (typeof format.tags === 'string' ? format.tags.split(',').map(t => t.trim()).filter(t => t) : []);\n\n// WordPress post payload\nconst wpPost = {\n  title: format.title,\n  content: format.body,\n  status: 'publish',\n  categories: [categoryId],\n  excerpt: format.metaDescription || format.body.substring(0, 160),\n  tags: tags\n};\n\n// Create basic auth (base64 encode)\nconst credentials = `${website.apiKey}:${website.apiToken || ''}`;\nconst authString = Buffer.from(credentials).toString('base64');\nconst baseUrl = website.url.replace(/\\/$/, '');\nconst endpoint = website.endpoint || '/wp-json/wp/v2/posts';\nconst wpUrl = `${baseUrl}${endpoint}`;\n\nconsole.log('Posting to WordPress:', wpUrl);\nconsole.log('Category ID:', categoryId);\n\n// Prepare data for HTTP Request node\nreturn {\n  json: {\n    ...content,\n    wordPressRequest: {\n      url: wpUrl,\n      method: 'POST',\n      headers: {\n        'Authorization': `Basic ${authString}`,\n        'Content-Type': 'application/json'\n      },\n      body: wpPost\n    }\n  }\n};"
+      },
+      "id": "prepare-wordpress",
+      "name": "Prepare WordPress Request",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [650, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.wordPressRequest.url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ $json.wordPressRequest.headers.Authorization }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.wordPressRequest.body }}",
+        "options": {}
+      },
+      "id": "post-wordpress",
+      "name": "Post to WordPress",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [850, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const wpResponse = $input.item.json;\nconst originalContent = $input.first()?.json || {};\n\n// Handle WordPress response\nif (wpResponse.id || wpResponse.data?.id) {\n  const postId = wpResponse.id || wpResponse.data?.id;\n  const postLink = wpResponse.link || wpResponse.data?.link || `${originalContent.distribution?.website?.url}/?p=${postId}`;\n  \n  return {\n    json: {\n      ...originalContent,\n      websitePost: {\n        posted: true,\n        postId: postId.toString(),\n        url: postLink,\n        title: wpResponse.title?.rendered || wpResponse.data?.title?.rendered || wpResponse.title || 'Posted',\n        postedAt: new Date().toISOString()\n      }\n    }\n  };\n} else {\n  // Error case\n  return {\n    json: {\n      ...originalContent,\n      websitePost: {\n        posted: false,\n        error: wpResponse.message || wpResponse.error || 'Unknown error',\n        errorDetails: wpResponse,\n        postedAt: new Date().toISOString()\n      }\n    }\n  };\n}"
+      },
+      "id": "process-wordpress-response",
+      "name": "Process WordPress Response",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [1050, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const content = $input.item.json;\n\n// Post to Social Media (Mock - replace with real APIs)\nconst socialPosts = {};\n\nif (content.formats?.socialMedia?.facebook && content.distribution?.socialMedia?.facebook?.enabled) {\n  socialPosts.facebook = {\n    posted: true,\n    postId: `fb_${Date.now()}`,\n    url: `https://facebook.com/${content.distribution.socialMedia.facebook.pageId}/posts/${Date.now()}`,\n    postedAt: new Date().toISOString()\n  };\n}\n\nif (content.formats?.socialMedia?.instagram && content.distribution?.socialMedia?.instagram?.enabled) {\n  socialPosts.instagram = {\n    posted: true,\n    postId: `ig_${Date.now()}`,\n    url: `https://instagram.com/p/${Date.now()}`,\n    postedAt: new Date().toISOString()\n  };\n}\n\nif (content.formats?.socialMedia?.twitter && content.distribution?.socialMedia?.twitter?.enabled) {\n  socialPosts.twitter = {\n    posted: true,\n    tweetId: `tw_${Date.now()}`,\n    url: `https://twitter.com/${content.distribution.socialMedia.twitter.username}/status/${Date.now()}`,\n    postedAt: new Date().toISOString()\n  };\n}\n\nif (content.formats?.socialMedia?.linkedin && content.distribution?.socialMedia?.linkedin?.enabled) {\n  socialPosts.linkedin = {\n    posted: true,\n    postId: `li_${Date.now()}`,\n    url: `https://linkedin.com/feed/update/${Date.now()}`,\n    postedAt: new Date().toISOString()\n  };\n}\n\nreturn { json: { ...content, socialPosts } };"
+      },
+      "id": "post-social",
+      "name": "Post to Social Media",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [1250, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const content = $input.item.json;\n\n// Performance Tracking (Mock)\nconst performance = {\n  website: content.websitePost?.posted ? {\n    traffic: Math.floor(Math.random() * 5000) + 10000,\n    seoScore: Math.floor(Math.random() * 10) + 80,\n    pageViews: Math.floor(Math.random() * 2000) + 5000\n  } : null,\n  socialMedia: {}\n};\n\nif (content.socialPosts?.facebook) {\n  performance.socialMedia.facebook = {\n    likes: Math.floor(Math.random() * 500) + 1000,\n    shares: Math.floor(Math.random() * 200) + 200,\n    comments: Math.floor(Math.random() * 100) + 50,\n    reach: Math.floor(Math.random() * 3000) + 5000\n  };\n}\n\nif (content.socialPosts?.instagram) {\n  performance.socialMedia.instagram = {\n    likes: Math.floor(Math.random() * 1000) + 1500,\n    shares: Math.floor(Math.random() * 300) + 300,\n    comments: Math.floor(Math.random() * 150) + 100,\n    reach: Math.floor(Math.random() * 5000) + 8000\n  };\n}\n\nif (content.socialPosts?.twitter) {\n  performance.socialMedia.twitter = {\n    likes: Math.floor(Math.random() * 500) + 500,\n    retweets: Math.floor(Math.random() * 200) + 150,\n    replies: Math.floor(Math.random() * 100) + 50,\n    reach: Math.floor(Math.random() * 3000) + 4000\n  };\n}\n\nif (content.socialPosts?.linkedin) {\n  performance.socialMedia.linkedin = {\n    likes: Math.floor(Math.random() * 300) + 300,\n    shares: Math.floor(Math.random() * 100) + 80,\n    comments: Math.floor(Math.random() * 50) + 20,\n    reach: Math.floor(Math.random() * 2000) + 2000\n  };\n}\n\nreturn { json: { ...content, performance, trackedAt: new Date().toISOString() } };"
+      },
+      "id": "performance-tracking",
+      "name": "Performance Tracking",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [1450, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}"
+      },
+      "id": "respond-webhook",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1650, 300]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Process Approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process Approval": {
+      "main": [
+        [
+          {
+            "node": "Prepare WordPress Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare WordPress Request": {
+      "main": [
+        [
+          {
+            "node": "Post to WordPress",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post to WordPress": {
+      "main": [
+        [
+          {
+            "node": "Process WordPress Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process WordPress Response": {
+      "main": [
+        [
+          {
+            "node": "Post to Social Media",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post to Social Media": {
+      "main": [
+        [
+          {
+            "node": "Performance Tracking",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Performance Tracking": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [],
+  "triggerCount": 1,
+  "updatedAt": "2024-01-01T00:00:00.000Z",
+  "versionId": "1"
+}

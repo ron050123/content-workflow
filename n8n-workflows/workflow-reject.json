@@ -1,0 +1,73 @@
+{
+  "name": "Content Workflow - Reject",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "reject",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-reject",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 300],
+      "webhookId": "reject"
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.item.json;\n\n// Process rejection\nconst rejection = {\n  contentId: input.contentId,\n  status: 'rejected',\n  rejectedAt: new Date().toISOString(),\n  message: 'Content rejected, will regenerate with feedback',\n  regenerate: true\n};\n\n// In production, you would:\n// 1. Update content status in database\n// 2. Store rejection reason\n// 3. Trigger regeneration workflow with feedback\n\nreturn { json: rejection };"
+      },
+      "id": "process-rejection",
+      "name": "Process Rejection",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [450, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}"
+      },
+      "id": "respond-webhook",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [650, 300]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Process Rejection",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process Rejection": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [],
+  "triggerCount": 1,
+  "updatedAt": "2024-01-01T00:00:00.000Z",
+  "versionId": "1"
+}
